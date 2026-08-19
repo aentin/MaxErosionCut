@@ -4,6 +4,9 @@ import arcpy
 import heapq
 import numpy as np
 
+FDIR_ARC_MAP = {1: (0, 1), 2: (1, 1), 4: (1, 0), 8: (1, -1),
+                16: (0, -1), 32: (-1, -1), 64: (-1, 0), 128: (-1, 1)}
+
 class Toolbox(object):
     def __init__(self):
         """Define the toolbox (the name of the toolbox is the name of the
@@ -24,7 +27,7 @@ class MaxErosionCut(object):
 
     def getParameterInfo(self):
         """Define parameter definitions"""
-        
+
         # Input DEM
         param0 = arcpy.Parameter(
             displayName="Input DEM",
@@ -32,7 +35,7 @@ class MaxErosionCut(object):
             datatype=["DERasterDataset", "GPRasterLayer"],
             parameterType="Required",
             direction="Input")
-        
+
         # Output raster dataset
         param1 = arcpy.Parameter(
             displayName="Output max erosion cut raster",
@@ -58,30 +61,27 @@ class MaxErosionCut(object):
         """Modify the messages created by internal validation for each tool
         parameter.  This method is called after internal validation."""
         return
-    
+
     def create_max_heap(self, arr):
         heap = []
         for i in range(arr.shape[0]):
             for j in range(arr.shape[1]):
                 heapq.heappush(heap, (-arr[i, j], i, j))
         return heap
-    
+
     def trace_flow_one_step(self, flowdir_value, i0, j0):
-    
-        fdir_arc = {1: (0, 1), 2: (1, 1), 4: (1, 0), 8: (1, -1), 
-                    16: (0, -1), 32: (-1, -1), 64: (-1, 0), 128: (-1, 1)}
 
         if flowdir_value == 0:
             i1 = np.nan; j1 = np.nan
         elif flowdir_value in (1, 2, 4, 8, 16, 32, 64, 128):
-            i1 = i0 + fdir_arc[flowdir_value][0]
-            j1 = j0 + fdir_arc[flowdir_value][1]
+            i1 = i0 + FDIR_ARC_MAP[flowdir_value][0]
+            j1 = j0 + FDIR_ARC_MAP[flowdir_value][1]
         return i1, j1
-    
-    def trace_erosion_cut(self, flowdir_array, flowdir_nodata_value, 
+
+    def trace_erosion_cut(self, flowdir_array, flowdir_nodata_value,
                       erosion_cut_array,
                       i_start, j_start, erosion_cut_value):
-    
+
         nrows = flowdir_array.shape[0]
         ncols = flowdir_array.shape[1]
         i, j = i_start, j_start
@@ -140,7 +140,7 @@ class MaxErosionCut(object):
             element = heapq.heappop(mean_erosion_cut_heap)
             i = element[1]
             j = element[2]
-            self.trace_erosion_cut(flowdir, nodata_value, max_erosion_cut, 
+            self.trace_erosion_cut(flowdir, nodata_value, max_erosion_cut,
                             i, j, m_er_cut[i, j])
             if len(mean_erosion_cut_heap) % (10**(len_str - 2)) == 0:
                 progress_string = str(len(mean_erosion_cut_heap)) + ' / ' + str(len0)
