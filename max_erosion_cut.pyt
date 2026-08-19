@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 
 import arcpy
-import heapq
 import numpy as np
 
 FDIR_ARC_MAP = {1: (0, 1), 2: (1, 1), 4: (1, 0), 8: (1, -1),
@@ -61,13 +60,6 @@ class MaxErosionCut(object):
         """Modify the messages created by internal validation for each tool
         parameter.  This method is called after internal validation."""
         return
-
-    def create_max_heap(self, arr):
-        heap = []
-        for i in range(arr.shape[0]):
-            for j in range(arr.shape[1]):
-                heapq.heappush(heap, (-arr[i, j], i, j))
-        return heap
 
     def trace_flow_one_step(self, flowdir_value, i0, j0):
 
@@ -129,22 +121,34 @@ class MaxErosionCut(object):
     def calculate_max_erosion_cut(self, flow_directions, mean_erosion_cut):
         arcpy.AddMessage('Starting calculation max erosion cut...')
         nodata_value = -1
+
+        # Загрузка данных
         flowdir = arcpy.RasterToNumPyArray(flow_directions, nodata_to_value=nodata_value)
         m_er_cut = arcpy.RasterToNumPyArray(mean_erosion_cut)
-        # Основная работа
-        mean_erosion_cut_heap = self.create_max_heap(m_er_cut)
-        len0 = len(mean_erosion_cut_heap)
-        len_str = len(str(len0))
+
+        # Инициализация
         max_erosion_cut = np.zeros_like(m_er_cut)
-        while mean_erosion_cut_heap:
-            element = heapq.heappop(mean_erosion_cut_heap)
-            i = element[1]
-            j = element[2]
+        total_cells = m_er_cut.size
+
+        # Получаем индексы в порядке убывания значений
+        # Используем axis=None для flatten
+        sorted_indices = np.argsort(m_er_cut, axis=None)[::-1]
+        rows, cols = np.unravel_index(sorted_indices, m_er_cut.shape)
+
+        # Логирование прогресса
+        log_step = max(1, total_cells // 10)  # каждые 10 %
+
+        for idx in range(total_cells):
+            i = rows[idx]
+            j = cols[idx]
             self.trace_erosion_cut(flowdir, nodata_value, max_erosion_cut,
-                            i, j, m_er_cut[i, j])
-            if len(mean_erosion_cut_heap) % (10**(len_str - 2)) == 0:
-                progress_string = str(len(mean_erosion_cut_heap)) + ' / ' + str(len0)
-                arcpy.AddMessage("Cells left: " + progress_string)
+                                    i, j, m_er_cut[i, j])
+
+            if idx % log_step == 0:
+                progress = int(round((float(idx + 1) / total_cells * 100), 0))
+                arcpy.AddMessage("Progress: " + str(progress) + ' %')
+
+        arcpy.AddMessage('Calculation completed!')
         return max_erosion_cut
 
     def execute(self, parameters, messages):
